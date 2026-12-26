@@ -246,6 +246,7 @@ h1{font-size:30px!important;font-weight:700!important;line-height:1.15}h2,.sheet
 @media(min-width:900px){.home{max-width:560px;margin:auto}aside{background:#fff!important;border-color:var(--line)}aside [aria-current],aside nav button:hover{background:#F7F5F4;color:var(--wine)}.home .artb{justify-self:auto}}
 .vazio{display:flex;flex-direction:column}.vazio .hh{order:0}.vazio .acts3{order:1}.vazio .hint.c{order:2}.vazio .artb{order:3;margin-top:14px;max-height:60vh;overflow:hidden}.vazio .more{order:4}
 .marks{display:grid;gap:8px;grid-template-columns:1fr 1fr}.marks button{border:1px solid var(--line);border-radius:10px;min-height:84px;font-size:46px;line-height:1.1;text-align:center;color:var(--wine);padding:6px 8px;overflow:hidden;white-space:nowrap;text-overflow:clip;background:#fff}.marks button:first-child{grid-column:1/-1;font-size:64px;min-height:104px}.marks [aria-pressed=true]{border:2px solid var(--wine)}.f>.marks{font-weight:400;margin-top:4px}[hidden]{display:none!important}
+.wrv{display:grid;place-items:center;min-height:200px}.wrv img{max-width:100%;max-height:46vh;display:block}
 .goal.feita:has(.par button) .gmain b{text-decoration:none;color:var(--ink)}.par{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;max-width:520px}.par figure{margin:0;min-width:0}.par img,.par i,.par .addall{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:#F3F1EE}.par button{padding:0;width:100%;display:block}.par .addall{display:grid;place-content:center;justify-items:center;gap:8px;color:var(--wine);font-size:15px;font-weight:500;text-align:center;padding:12px}.par figcaption{font-size:14px;color:var(--mute);padding-top:6px}
 .nm,.hh .nm{font-size:32px;line-height:1.25;font-weight:400;letter-spacing:0;color:var(--wine);padding:0 4px 0 2px}@media(min-width:900px){.hh .nm{visibility:hidden}}
 .marks button{font-size:var(--fs,46px)}.marks button:first-child{font-size:calc(var(--fs,46px)*1.4)}#am-abrir{margin:12px 0}
@@ -1324,7 +1325,15 @@ window.V = {};
     if (d[1] === 'f') c.fill(p); else { c.lineWidth = 1 + (el.thick ?? .3) * 7; c.stroke(p); }
     c.restore();
   }
-  V.drawEl = (c, el, img, o = {}) => { c.save(); c.globalAlpha = el.opacity ?? 1; (el.type === 'photo' ? drawPhoto : el.type === 'text' ? drawText : drawShape)(c, el, img, o); c.restore(); };
+  /* texto escrito em cima da foto: fica guardado na foto, então acompanha quando o mural muda */
+  const drawNote = (c, el, text) => {
+    const m = V.settings().mark || {}, [font, , it] = V.MARKS.find(f => f[0] === m.font) || V.MARKS[0], e = { text, font, italic: !!it, w: el.w * .88, size: Math.min(el.h * .24, el.w * .2) };
+    let l; for (;;) { l = V.lines(e); if (e.size < 14 || (l.length < 4 && l.length * e.size * 1.15 < el.h * .55 && text.split(/\s+/).every(q => V.lineWidth(e, q) <= e.w))) break; e.size *= .95; }
+    const lh = e.size * 1.15, H = l.length * lh, pad = Math.max(e.size * .45, el.h * .05), top = el.h / 2 - H - pad;
+    c.save(); c.beginPath(); c.rect(-el.w / 2, -el.h / 2, el.w, el.h); c.clip(); const g0 = Math.max(-el.h / 2, top - H * .9), g = c.createLinearGradient(0, g0, 0, el.h / 2); g.addColorStop(0, 'rgba(20,8,12,0)'); g.addColorStop(.55, 'rgba(20,8,12,.5)'); g.addColorStop(1, 'rgba(20,8,12,.68)'); c.fillStyle = g; c.fillRect(-el.w / 2, g0, el.w, el.h / 2 - g0);
+    c.fillStyle = '#fff'; c.font = V.fontOf(e); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; l.forEach((q, i) => c.fillText(q, 0, top + lh * i + e.size * .88)); c.restore();
+  };
+  V.drawEl = (c, el, img, o = {}) => { c.save(); c.globalAlpha = el.opacity ?? 1; (el.type === 'photo' ? drawPhoto : el.type === 'text' ? drawText : drawShape)(c, el, img, o); c.restore(); const t = el.type === 'photo' && img && (el.texto ?? V.get('photos', el.photo)?.texto); if (t) drawNote(c, el, t); };
 
   V.PATTERNS = [['', 'Liso'], ['linho', 'Linho'], ['pontos', 'Pontos'], ['listras', 'Listras'], ['vichy', 'Vichy'], ['degrade', 'Degradê']];
   V.drawBg = (c, b, img) => {
@@ -1341,7 +1350,7 @@ window.V = {};
     c.restore();
   };
 
-  V.loadFonts = b => Promise.all([...new Set([...(b.elements.some(e => V.LUX?.[e.shape]) ? ['700 40px "Bodoni Moda"', '40px "Italiana"', 'italic 40px "Playfair Display"', '700 40px "Hanken Grotesk"'] : []), ...b.elements.flatMap(e => e.type === 'text' ? e.letters ? V.LETTER_FONTS : [V.fontOf({ ...e, size: 40 })] : e.caption ? ['40px "La Belle Aurore"'] : [])])].map(f => document.fonts.load(f, 'Aãç').catch(() => 0)));
+  V.loadFonts = b => Promise.all([...new Set([...(V.settings().mark?.font ? [`${V.MARKS.find(f => f[0] === V.settings().mark.font)?.[2] ? 'italic ' : ''}40px "${V.settings().mark.font}"`] : ['40px "Bodoni Moda"']), ...(b.elements.some(e => V.LUX?.[e.shape]) ? ['700 40px "Bodoni Moda"', '40px "Italiana"', 'italic 40px "Playfair Display"', '700 40px "Hanken Grotesk"'] : []), ...b.elements.flatMap(e => e.type === 'text' ? e.letters ? V.LETTER_FONTS : [V.fontOf({ ...e, size: 40 })] : e.caption ? ['40px "La Belle Aurore"'] : [])])].map(f => document.fonts.load(f, 'Aãç').catch(() => 0)));
 
   /* Mural completo em um canvas. full = usa as fotos originais (exportação) */
   V.render = async (b, scale, { full = false, onStep, size = 'thumb' } = {}) => {
@@ -1363,7 +1372,7 @@ window.V = {};
   };
   const thumbs = new Map(); let chain = Promise.resolve();
   V.thumb = (b, px, size) => {
-    const key = `${b.id}:${px}`, sig = `${b.u}:${b.elements.map(e => e.photo && V.get('photos', e.photo) ? 1 : 0).join('')}`, hit = thumbs.get(key);
+    const key = `${b.id}:${px}`, sig = `${b.u}:${b.elements.map(e => e.photo && V.get('photos', e.photo) ? 1 + (V.get('photos', e.photo).texto || '') : 0).join('')}${V.settings().mark?.font || ''}`, hit = thumbs.get(key);
     if (hit?.sig === sig) return hit.p;
     const p = chain = chain.catch(() => 0).then(async () => { const c = await V.render(b, px / b.w, { size }); const u = c.toDataURL('image/jpeg', .86); c.width = 0; return u; });
     thumbs.set(key, { sig, p }); p.catch(() => thumbs.delete(key)); return p;
@@ -2152,6 +2161,13 @@ window.V = {};
   V.cover = () => V.get('boards', 'capa') || (V._cover ||= {})[V.ck()] || (V._cover[V.ck()] = { id: 'capa', name: 'Capa', categoryId: '', w: 1290, h: 1440, look: 2, u: 1, ...V.collage(1290, 1440, { title: 'My 2027 vision board', letters: true, seed: 'capa7' + (V.settings().picksAt || ''), photos: [V.settings().cover, ...(V.settings().picks || []).filter(x => V.get('photos', x)), ...V.list('photos', (a, b) => b.created - a.created).map(p => p.id)].filter((x, k, l) => x && l.indexOf(x) === k).slice(0, 8), n: 7 }) });
   const Art = V.Art = ({ b, px, alt }) => { const [u, set] = useState(''); useEffect(() => { let on = true; V.thumb(b, px, 'mid').then(x => on && set(x), () => 0); return () => { on = false; }; }, [b, V.S.data.photos]); return html`<div class="art" style=${{ aspectRatio: `${b.w}/${b.h}` }}>${u && html`<img src=${u} alt=${alt}/>`}</div>`; };
   V.collageFlow = async (categoryId = '', ids) => { ids ||= await V.pickPhotos(true); if (!ids.length) return; const v = await V.form({ title: 'Montar colagem', ok: 'Montar', value: { name: '', f: 'iphone', categoryId, id: 'colagem' }, fields: [{ k: 'name', label: 'Título da colagem', ph: 'Meus sonhos', req: 1 }, { k: 'f', label: 'Formato', type: 'chips', options: V.FORMATS.map(f => [f[0], f[1]]) }, { k: 'categoryId', label: 'Categoria', type: 'cat' }] }); if (!v?.name) return; const F = V.FORMATS.find(f => f[0] === v.f), b = V.save('boards', V.newBoard({ name: v.name.trim(), categoryId: v.categoryId, w: F[2], h: F[3], photos: ids, letters: v.name.trim().length < 22 })); V.go('mural-' + b.id); };
+  /* escrever em cima de uma foto, com a fonte do título */
+  V.Write = ({ id, el, close }) => {
+    const p = V.get('photos', id), [t, setT] = useState(p?.texto || ''), [u, setU] = useState(''), e = el || V.mainBoard()?.elements.find(q => q.photo === id) || { type: 'photo', w: 600, h: 600 * p.h / p.w, zoom: 1 };
+    useEffect(() => { let on = true; V.render({ w: e.w, h: e.h, bg: { color: '#fff' }, elements: [{ ...e, x: e.w / 2, y: e.h / 2, r: 0, texto: t.trim() }] }, 900 / Math.max(e.w, e.h), { size: 'mid' }).then(c => on && setU(c.toDataURL('image/jpeg', .9))).catch(() => 0); return () => { on = false; }; }, [t]);
+    const save = x => { V.save('photos', { ...V.get('photos', id), texto: x.trim() }); close(); };
+    return html`<${V.Sheet} title="Escrever na foto" close=${() => close()} foot=${html`${p.texto && html`<${Btn} kind="quiet" onClick=${() => save('')}>Tirar o texto<//>`}<${Btn} id="wr-ok" kind="main" onClick=${() => save(t)}>Salvar<//>`}><form onSubmit=${x => { x.preventDefault(); save(t); }}><label class="f">Texto<input id="wr-texto" value=${t} maxLength="60" placeholder="Full face, casa nova, Paris" onChange=${x => setT(x.target.value)}/></label></form><div class="wrv">${u && html`<img src=${u} alt=""/>`}</div><//>`;
+  };
   V.Home = () => {
     const S = V.settings(), now = new Date(), t = today(), hr = now.getHours(), hi = hr < 5 ? 'Boa noite' : hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
     const before = V.days(t, '2027-01-01'), over = t > '2027-12-31', dayN = Math.min(365, Math.max(0, 1 - before)), yp = Math.round(dayN / 365 * 100), goals = V.list('goals'), gp = pct(goals), done = goals.filter(g => g.status === 'feita').length;
@@ -2159,10 +2175,12 @@ window.V = {};
     const next = [...goals.filter(g => g.due && g.due >= t && g.status !== 'feita').map(g => ({ d: g.due, n: g.name, k: 'Meta', go: () => goalForm(g) })), ...V.list('dates').filter(d => d.date >= t).map(d => ({ d: d.date, n: d.title, k: 'Data importante', go: () => dateForm(d) }))].sort((x, y) => x.d < y.d ? -1 : 1).slice(0, 4);
     const b = V.mainBoard(), n = V.list('photos').length, out = b ? V.missing().length : 0, auto = b && V.isAuto(b);
     const again = async () => { await V.loadLux(); if (!auto && !await V.confirm('Remontar o vision board?', 'Você mexeu nele à mão. A versão atual fica em Murais guardados.', 'Remontar', false)) return; if (!auto) V.save('boards', { ...b, id: V.uid(), created: 0, name: b.name + ' (guardado)' }); V.remount(); };
-    const font = () => V.open(V.MarkSheet);
+    const font = () => V.open(V.MarkSheet), write = async () => { const [x] = await V.pickPhotos(); if (x) V.open(V.Write, { id: x }); };
+    const tap = e => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * b.w, y = (e.clientY - r.top) / r.width * b.w, el = e.detail && b.elements.findLast(q => q.photo && V.get('photos', q.photo) && Math.abs(q.x - x) < q.w / 2 && Math.abs(q.y - y) < q.h / 2); el ? V.open(V.Write, { id: el.photo, el }) : V.go('vision-board'); };
     return html`<div class=${'home' + (n ? '' : ' vazio')}><header class="hh"><${V.Nome}/><button id="amigas" onClick=${() => V.open(V.Friends)}>Mandar para uma amiga</button></header>
-      ${b && html`<button class="artb" id="capa" aria-label="Abrir e editar" onClick=${() => V.go('vision-board')}><${Art} b=${b} px=${1000} alt="Meu vision board"/></button>`}
-      <div class="acts3">${n ? html`<${V.AddAll} id="auto" cls="a3">Mais fotos<//><button id="outra" onClick=${again}>Misturar</button><button id="comecar" onClick=${() => V.go('vision-board')}>Editar</button><button id="papel" onClick=${() => V.open(V.Export, { b })}>Salvar</button>` : html`<${V.AddAll} id="auto" cls="btn main">Escolher minhas fotos<//>`}</div>
+      ${b && html`<button class="artb" id="capa" aria-label="Abrir e editar" onClick=${tap}><${Art} b=${b} px=${1000} alt="Meu vision board"/></button>`}
+      <div class="acts3">${n ? html`<${V.AddAll} id="auto" cls="a3">Mais fotos<//><button id="escrever" onClick=${write}>Escrever</button><button id="outra" onClick=${again}>Misturar</button><button id="comecar" onClick=${() => V.go('vision-board')}>Editar</button><button id="papel" onClick=${() => V.open(V.Export, { b })}>Salvar</button>` : html`<${V.AddAll} id="auto" cls="btn main">Escolher minhas fotos<//>`}</div>
+      ${n > 0 && !V.list('photos').some(p => p.texto) && html`<p class="hint c">Toque em uma foto para escrever nela.</p>`}
       ${!n && html`<p class="hint c">Pode marcar todas de uma vez. Elas se arrumam sozinhas.</p>`}${out > 0 && !auto && html`<p class="hint c">${out > 1 ? `${out} fotos ainda não estão` : '1 foto ainda não está'} no mural.</p>`}
       <section class="more"><${V.FocusRow}/><button class="rowb" onClick=${() => V.go('metas')}><span>Metas</span><small>${goals.length ? `${done} de ${goals.length}` : 'nenhuma ainda'}</small></button><button class="rowb" onClick=${() => V.go('planner')}><span>Planner</span><small>${before > 0 ? (before === 1 ? 'falta 1 dia' : `faltam ${before} dias`) : `dia ${dayN}`}</small></button><button class="rowb" onClick=${() => V.go('carta')}><span>Carta para dezembro</span></button><button class="rowb" onClick=${() => V.go('experiencias')}><span>100 coisas para viver</span><small>${V.list('experiences').filter(e => e.done).length} vividas</small></button><button class="rowb" id="letra" onClick=${font}><span>Nome e fonte do título</span><small>${(V.MARKS.find(m => m[0] === V.settings().mark?.font) || V.MARKS[0])[1]}</small></button></section></div>`;
   };
