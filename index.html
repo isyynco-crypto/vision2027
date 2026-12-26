@@ -246,6 +246,7 @@ h1{font-size:30px!important;font-weight:700!important;line-height:1.15}h2,.sheet
 @media(min-width:900px){.home{max-width:560px;margin:auto}aside{background:#fff!important;border-color:var(--line)}aside [aria-current],aside nav button:hover{background:#F7F5F4;color:var(--wine)}.home .artb{justify-self:auto}}
 .vazio{display:flex;flex-direction:column}.vazio .hh{order:0}.vazio .acts3{order:1}.vazio .hint.c{order:2}.vazio .artb{order:3;margin-top:14px;max-height:60vh;overflow:hidden}.vazio .more{order:4}
 .marks{display:grid;gap:8px;grid-template-columns:1fr 1fr}.marks button{border:1px solid var(--line);border-radius:10px;min-height:84px;font-size:46px;line-height:1.1;text-align:center;color:var(--wine);padding:6px 8px;overflow:hidden;white-space:nowrap;text-overflow:clip;background:#fff}.marks button:first-child{grid-column:1/-1;font-size:64px;min-height:104px}.marks [aria-pressed=true]{border:2px solid var(--wine)}.f>.marks{font-weight:400;margin-top:4px}[hidden]{display:none!important}
+.banner .btn{flex:none;width:auto;white-space:nowrap}
 .wrv{display:grid;place-items:center;min-height:200px}.wrv img{max-width:100%;max-height:46vh;display:block}
 .goal.feita:has(.par button) .gmain b{text-decoration:none;color:var(--ink)}.par{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;max-width:520px}.par figure{margin:0;min-width:0}.par img,.par i,.par .addall{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:#F3F1EE}.par button{padding:0;width:100%;display:block}.par .addall{display:grid;place-content:center;justify-items:center;gap:8px;color:var(--wine);font-size:15px;font-weight:500;text-align:center;padding:12px}.par figcaption{font-size:14px;color:var(--mute);padding-top:6px}
 .nm,.hh .nm{font-size:32px;line-height:1.25;font-weight:400;letter-spacing:0;color:var(--wine);padding:0 4px 0 2px}@media(min-width:900px){.hh .nm{visibility:hidden}}
@@ -971,8 +972,20 @@ function(a,b,c){if(!Vd(b))throw Error(m(200));return Wd(null,a,b,!1,c)};Q.unmoun
    A dona do site continua usando o armazenamento da conta dela. */
 window.localMode = () => {
   let zero = false; try { zero = sessionStorage.getItem('vb2027-zerar') === '1'; if (zero) { sessionStorage.removeItem('vb2027-zerar'); Object.keys(localStorage).filter(k => k.startsWith('vb2027')).forEach(k => localStorage.removeItem(k)); } } catch {}
-  const open = new Promise((ok, no) => { const r = indexedDB.open('vision-2027', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs'); r.result.createObjectStore('fotos'); }; r.onsuccess = () => { const d = r.result; if (!zero) return ok(d); const t = d.transaction(['docs', 'fotos'], 'readwrite'); t.objectStore('docs').clear(); t.objectStore('fotos').clear(); t.oncomplete = () => ok(d); t.onerror = t.onabort = () => no(t.error); }; r.onerror = () => no(r.error); });
-  const run = (store, mode, fn) => open.then(d => new Promise((ok, no) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(Object.assign(new Error('storage'), { code: t.error?.name === 'QuotaExceededError' ? 'quota_exceeded' : 'unavailable' })); }));
+  /* O iPhone derruba a conexão quando a pessoa sai para a galeria. Aqui ela é reaberta sozinha, e a gravação é repetida. */
+  const espera = ms => new Promise(r => setTimeout(r, ms)); let con = null;
+  const abrir = () => new Promise((ok, no) => { const tarde = setTimeout(() => no(new Error('demora')), 5000), fim = f => x => { clearTimeout(tarde); f(x); }; ok = fim(ok); no = fim(no); const r = indexedDB.open('vision-2027', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs'); r.result.createObjectStore('fotos'); }; r.onsuccess = () => { const d = r.result; d.onclose = () => { con = null; }; d.onversionchange = () => { d.close(); con = null; }; if (!zero) return ok(d); const t = d.transaction(['docs', 'fotos'], 'readwrite'); t.objectStore('docs').clear(); t.objectStore('fotos').clear(); t.oncomplete = () => { zero = false; ok(d); }; t.onerror = t.onabort = () => no(t.error); }; r.onerror = () => no(r.error); });
+  const run = async (store, mode, fn) => {
+    for (let i = 0; ; i++) {
+      const minha = con ||= abrir();
+      try { return await uma(minha, store, mode, fn); } catch (e) {
+        if (e?.code === 'quota_exceeded' || i >= 5) throw e?.code ? e : Object.assign(new Error('storage'), { code: 'unavailable' });
+        if (con === minha) con = null; minha.then(d => d.close()).catch(() => 0); await espera(150 * 2 ** i);
+      }
+    }
+  };
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run('docs', 'readonly', s => s.count()).then(() => { if (V.S?.status === 'error') V.retry(); }).catch(() => 0); });
+  const uma = (minha, store, mode, fn) => minha.then(d => new Promise((ok, no) => { const tarde = setTimeout(() => no(new Error('demora')), 20000), fim = f => x => { clearTimeout(tarde); f(x); }; ok = fim(ok); no = fim(no); const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(Object.assign(new Error('storage'), { code: t.error?.name === 'QuotaExceededError' ? 'quota_exceeded' : 'unavailable' })); }));
   const urls = window.__fotos = new Map(), heard = {};
   /* começar do zero: marca, recarrega e limpa antes de ler qualquer coisa */
   window.__zerar = async () => { sessionStorage.setItem('vb2027-zerar', '1'); history.replaceState(null, '', location.pathname); location.reload(); };
@@ -980,7 +993,7 @@ window.localMode = () => {
   const tell = async c => { if (heard[c]) heard[c]({ docs: await list(c), metadata: { fromCache: false } }); };
   const db = { collection: c => ({ onSnapshot: (f, e) => { heard[c] = f; tell(c).catch(x => e?.(x)); } }), doc: k => ({ set: async v => { await run('docs', 'readwrite', s => s.put(v, k)); }, delete: async () => { await run('docs', 'readwrite', s => s.delete(k)); } }) };
   /* as fotos viram endereços locais uma vez só, na abertura */
-  const ready = (async () => { const [k, v] = await Promise.all([run('fotos', 'readonly', s => s.getAllKeys()), run('fotos', 'readonly', s => s.getAll())]); k.forEach((x, i) => urls.set(x, URL.createObjectURL(new Blob([v[i].b], { type: v[i].t })))); })();
+  const ready = (async () => { for (const x of await run('fotos', 'readonly', s => s.getAllKeys())) { const v = await run('fotos', 'readonly', s => s.get(x)); if (v) urls.set(x, URL.createObjectURL(new Blob([v.b], { type: v.t }))); } })();
   const assets = {
     /* guardar como ArrayBuffer evita falhas antigas do Safari com Blob */
     upload: async f => { const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), b = await f.arrayBuffer(); try { await run('fotos', 'readwrite', s => s.put({ b, t: f.type || 'image/jpeg' }, id)); } catch (e) { throw Object.assign(e, { code: e.code === 'quota_exceeded' ? 'quota_or_state' : e.code }); } urls.set(id, URL.createObjectURL(f)); navigator.storage?.persist?.().catch(() => 0); return { id, sizeBytes: f.size, contentType: f.type }; },
@@ -1019,7 +1032,7 @@ window.V = {};
   const setStatus = (s, e = '') => { S.status = s; S.error = e; bump(); };
   const why = e => e?.code === 'quota_exceeded' ? 'O espaço de dados está cheio. Apague murais ou registros que não usa mais.'
     : e?.code === 'invalid_argument' ? 'Esta alteração não foi aceita. '
-    : 'Sem conexão com o armazenamento. Suas alterações estão guardadas neste aparelho.';
+    : window.__fotos ? 'Ainda não consegui salvar. Se continuar, recarregue a página.' : 'Sem conexão com o armazenamento. Suas alterações estão guardadas neste aparelho.';
 
   function queue(col, id, data, delay) {
     const key = col + '/' + id;
@@ -1110,6 +1123,8 @@ window.V = {};
     const alpha = file.type !== 'image/jpeg' && hasAlpha(img);
     let orig = file;
     if (!OK.includes(file.type) || file.size > MAX) orig = await shrink(img, Math.min(big, Math.floor(big * Math.sqrt(16e6 / Math.max(16e6, w * h)))), alpha, .95);
+    /* no aparelho, a foto fica em até 2400 pixels: sobra qualidade para imprimir e não pesa na memória do celular */
+    if (window.__fotos && big > 2400) orig = await shrink(img, 2400, alpha, .92);
     try {
       const o = await put(orig);
       const m = big > 1500 ? await shrink(img, 1280, alpha) : null, t = big > 560 ? await shrink(img, 480, alpha, .82) : null;
@@ -1121,7 +1136,7 @@ window.V = {};
         name: (file.name || 'Foto').replace(/\.[^.]+$/, ''), categoryId, bytes: o.sizeBytes });
     } catch (e) {
       throw new Error({ quota_or_state: 'O celular está sem espaço para mais fotos.', too_large: 'A foto passa de 32 MB.', rate_limited: 'Muitas fotos de uma vez. Espere um minuto e tente de novo.',
-        unsupported_type: e.message }[e?.code] || 'O envio falhou. Verifique a conexão e tente de novo.');
+        unsupported_type: e.message }[e?.code] || (window.__fotos ? 'O celular interrompeu a gravação. Toque em Tentar de novo. Se continuar, recarregue a página e escolha as fotos outra vez.' : 'O envio falhou. Verifique a conexão e tente de novo.'));
     } finally { img.src = ''; URL.revokeObjectURL(src); }
   };
   V.photoUses = id => V.list('boards').filter(b => b.bg?.photo === id || b.elements.some(e => e.photo === id));
@@ -1739,7 +1754,7 @@ window.V = {};
       <div class="upgrid">${items.map(i => html`<figure key=${i.id} class=${i.st}><img src=${i.url} alt=${i.f.name}/>${i.st === 'up' && html`<i class="spin"/>`}${i.st === 'ok' && html`<b><${Icon} n="check" s=${18}/></b>`}${!run && !i.st && html`<button aria-label=${'Remover ' + i.f.name} onClick=${() => set(l => l.filter(x => x !== i))}><${Icon} n="x" s=${16}/></button>`}</figure>`)}</div>
       ${err && html`<p class="err">${err.msg}</p>`}
       <label class="f">Guardar na categoria<${CatSelect} id="up-cat" value=${cat} onChange=${setCat}/></label>
-      <p class="hint">As fotos são guardadas na qualidade original.</p><//>`;
+      <p class="hint">As fotos são guardadas na alta qualidade.</p><//>`;
   }
   V.addPhotos = async (files, categoryId) => { files = files.filter(f => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp|gif)$/i.test(f.name)); if (!files.length) return []; return await V.open(Upload, { files, categoryId }) || []; };
 
@@ -2277,7 +2292,7 @@ window.V = {};
   const pickBoard = () => V.open(({ close }) => html`<${V.Sheet} wide title="Em qual mural?" close=${() => close()}><div class="bgrid small">${V.list('boards').map(b => html`<button class="bcard" key=${b.id} onClick=${() => close(b)}><${Thumb} b=${b} px=${260}/><b>${b.name}</b></button>`)}</div><//>`);
   V.Gallery = () => { const [q, setQ] = useState(''), [cat, setCat] = useState('*'), [sel, setSel] = useState(null), [over, setOver] = useState(false), A = V.list('photos', (a, b) => b.created - a.created), l = A.filter(p => (cat === '*' || (p.categoryId || '') === cat) && p.name.toLowerCase().includes(q.toLowerCase()));
     const up = f => V.addPhotos(f, cat === '*' ? '' : cat), delMany = async () => { if (!await V.confirm(`Excluir ${sel.length} ${sel.length > 1 ? 'fotos' : 'foto'}?`, 'Elas saem também dos murais onde aparecem. Isso não pode ser desfeito.')) return; const s = sel; setSel(null); for (const id of s) { const p = V.get('photos', id); if (p) await V.deletePhoto(p); } V.toast('Fotos excluídas'); };
-    return html`<div class=${'page wide' + (over ? ' over' : '')} onDragOver=${e => { e.preventDefault(); setOver(true); }} onDragLeave=${e => e.currentTarget === e.target && setOver(false)} onDrop=${e => { e.preventDefault(); setOver(false); up([...e.dataTransfer.files]); }}><${Head} title="Galeria" text=${A.length ? `${A.length} ${A.length > 1 ? 'fotos guardadas' : 'foto guardada'} em qualidade original.` : 'Suas inspirações, guardadas em qualidade original.'}><${V.AddAll} id="gal-upload"><${Icon} n="plus" s=${20}/><span>Adicionar fotos</span><//><//>
+    return html`<div class=${'page wide' + (over ? ' over' : '')} onDragOver=${e => { e.preventDefault(); setOver(true); }} onDragLeave=${e => e.currentTarget === e.target && setOver(false)} onDrop=${e => { e.preventDefault(); setOver(false); up([...e.dataTransfer.files]); }}><${Head} title="Galeria" text=${A.length ? `${A.length} ${A.length > 1 ? 'fotos guardadas' : 'foto guardada'} em alta qualidade.` : 'Suas inspirações, guardadas em alta qualidade.'}><${V.AddAll} id="gal-upload"><${Icon} n="plus" s=${20}/><span>Adicionar fotos</span><//><//>
       ${A.length > 0 && html`<div class="filters"><input id="gal-q" type="search" placeholder="Buscar pelo nome" value=${q} onChange=${e => setQ(e.target.value)}/><${V.CatSelect} id="gal-cat" all value=${cat} onChange=${setCat}/>${sel ? html`<${Btn} onClick=${() => setSel(null)}>Cancelar<//><${Btn} i="spark" kind="main" disabled=${!sel.length} onClick=${() => { const s = sel; setSel(null); V.collageFlow('', s); }}>Montar colagem<//><${Btn} i="trash" kind="danger" disabled=${!sel.length} onClick=${delMany}>Excluir ${sel.length || ''}<//>` : html`<${Btn} i="multi" onClick=${() => setSel([])}>Selecionar<//>`}</div><div class="feed gal">${l.map(p => html`<button key=${p.id} aria-label=${p.name} aria-pressed=${sel ? sel.includes(p.id) : undefined} style=${{ aspectRatio: p.w / p.h }} onClick=${() => sel ? setSel(sel.includes(p.id) ? sel.filter(x => x !== p.id) : [...sel, p.id]) : photoView(p.id)}><${Photo} id=${p.id}/>${sel?.includes(p.id) && html`<b><${Icon} n="check" s=${18}/></b>`}</button>`)}</div>${!l.length && html`<p class="mute">Nenhuma foto encontrada com esta busca.</p>`}`}
       ${!A.length && html`<${Empty} title="Traga suas primeiras fotos" text="Escolha várias de uma vez no rolo da câmera. Depois, use a mesma foto em quantos murais quiser."/>`}</div>`; };
 
